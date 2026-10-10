@@ -3,18 +3,7 @@ package com.example.loki.ui.agent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -25,50 +14,53 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.loki.data.DefaultLokiRepository
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.loki.LokiApplication
+import com.example.loki.agent.FinanceAgentViewModel
+import com.example.loki.agent.FinanceIntent
 import com.example.loki.data.LokiRepository
 import com.example.loki.domain.model.LokiChatMessage
 import com.example.loki.domain.model.LokiToolCall
 import com.example.loki.domain.model.MessageSender
 import com.example.loki.theme.LokiPurpleVault
 import com.example.loki.theme.LokiSuccessGreen
-import com.example.loki.theme.LokiTealPrimaryDark
-import com.example.loki.theme.LokiTealPrimaryLight
 import com.example.loki.ui.components.LokiBadge
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun LokiAgentScreen(
     modifier: Modifier = Modifier,
-    initialPrompt: String? = null,
-    repository: LokiRepository = remember { DefaultLokiRepository() }
+    initialPrompt: String? = null
 ) {
-    val messages by repository.getChatMessages().collectAsState(initial = emptyList())
+    val context = LocalContext.current
+    val repository = (context.applicationContext as LokiApplication).repository
+
+    val viewModel: FinanceAgentViewModel = viewModel(
+        factory = object : ViewModelProvider.Factory {
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                @Suppress("UNCHECKED_CAST")
+                // Inject Ollama with 10.0.2.2 for Android Emulator, or localhost for local testing
+                return FinanceAgentViewModel(repository, com.example.loki.agent.llm.OllamaLlmProvider("http://10.0.2.2:11434", "llama3.1")) as T
+            }
+        }
+    )
+
+    val messages by viewModel.chatMessages.collectAsState()
+    val pendingTx by viewModel.pendingTransaction.collectAsState()
     var inputText by remember { mutableStateOf(initialPrompt ?: "") }
     var isThinking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -81,10 +73,10 @@ fun LokiAgentScreen(
     }
 
     val sampleSuggestions = listOf(
-        "Find car insurance renewal",
-        "Upcoming bills this week",
-        "Explain rental notice period",
-        "Check appliance warranty"
+        "How much did I spend this month?",
+        "Show my biggest expenses",
+        "Add ₹180 for lunch today",
+        "Compare this month with last month"
     )
 
     Column(
@@ -113,13 +105,13 @@ fun LokiAgentScreen(
                             .background(LokiSuccessGreen)
                     )
                     Text(
-                        text = "Loki Local Agent • On-Device Engine",
+                        text = "Finance Assistant • On-Device",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
                 LokiBadge(
-                    text = "Zero Cloud Leakage",
+                    text = "Local Only",
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
@@ -138,6 +130,16 @@ fun LokiAgentScreen(
 
             items(messages) { message ->
                 ChatMessageItem(message = message)
+            }
+
+            if (pendingTx != null) {
+                item {
+                    PendingTransactionCard(
+                        intent = pendingTx!!,
+                        onConfirm = { viewModel.confirmPendingTransaction() },
+                        onCancel = { viewModel.cancelPendingTransaction() }
+                    )
+                }
             }
 
             if (isThinking) {
@@ -184,7 +186,7 @@ fun LokiAgentScreen(
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
-                placeholder = { Text("Ask Loki to find docs, calculate bills...") },
+                placeholder = { Text("Ask about spending or add a transaction...") },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(24.dp),
                 maxLines = 3
@@ -197,8 +199,8 @@ fun LokiAgentScreen(
                         inputText = ""
                         isThinking = true
                         scope.launch {
-                            kotlinx.coroutines.delay(400) // Brief local processing simulation
-                            repository.sendChatMessage(prompt)
+                            kotlinx.coroutines.delay(400) // Brief simulation
+                            viewModel.processUserMessage(prompt)
                             isThinking = false
                         }
                     }
@@ -249,7 +251,7 @@ private fun ChatMessageItem(message: LokiChatMessage) {
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Loki",
+                            text = "Finance Assistant",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -270,39 +272,6 @@ private fun ChatMessageItem(message: LokiChatMessage) {
                     ToolCallBox(tool = tool)
                 }
 
-                // Grounded Evidence Link
-                message.groundedEvidence?.let { evidence ->
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            LokiPurpleVault.copy(alpha = 0.4f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Description,
-                                contentDescription = null,
-                                tint = LokiPurpleVault,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = evidence,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = message.timestampText,
@@ -310,6 +279,40 @@ private fun ChatMessageItem(message: LokiChatMessage) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     modifier = Modifier.align(Alignment.End)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingTransactionCard(
+    intent: FinanceIntent.AddTransaction,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val df = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+    val dateText = intent.dateMillis?.let { df.format(Date(it)) } ?: "Today"
+    val amountStr = intent.amountPaise?.let { "₹${String.format("%.2f", it / 100.0)}" } ?: "₹0.00"
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 32.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Confirm Transaction", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("Amount: $amountStr", style = MaterialTheme.typography.bodyMedium)
+            Text("Description: ${intent.description}", style = MaterialTheme.typography.bodyMedium)
+            Text("Category: ${intent.category ?: "Other"}", style = MaterialTheme.typography.bodyMedium)
+            Text("Type: ${if (intent.isExpense) "Expense" else "Income"}", style = MaterialTheme.typography.bodyMedium)
+            Text("Date: $dateText", style = MaterialTheme.typography.bodyMedium)
+            
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onConfirm) { Text("Save") }
+                OutlinedButton(onClick = onCancel) { Text("Cancel") }
             }
         }
     }
@@ -378,7 +381,7 @@ private fun AgentThinkingBubble() {
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = "Loki is inspecting local tools...",
+                text = "Analyzing ledger...",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

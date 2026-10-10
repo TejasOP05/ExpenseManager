@@ -71,13 +71,20 @@ import com.example.loki.ui.components.LokiSectionHeader
 import com.example.loki.ui.components.LokiStatCard
 import com.example.loki.ui.navigation.LokiDestination
 
+import com.example.loki.LokiApplication
+import androidx.compose.ui.platform.LocalContext
+
 @Composable
 fun HomeScreen(
     onNavigate: (LokiDestination) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: HomeViewModel = viewModel(),
     onQuickPrompt: ((String) -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val app = context.applicationContext as LokiApplication
+    val viewModel: HomeViewModel = viewModel(
+        factory = HomeViewModel.Factory(app.repository)
+    )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     when (val currentState = state) {

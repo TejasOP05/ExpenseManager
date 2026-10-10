@@ -2,74 +2,68 @@ package com.example.loki.ui.calendar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.loki.data.DefaultLokiRepository
-import com.example.loki.data.LokiRepository
-import com.example.loki.domain.model.LokiReminder
-import com.example.loki.domain.model.ReminderPriority
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.loki.LokiApplication
+import com.example.loki.data.local.EventEntity
 import com.example.loki.theme.LokiErrorRed
 import com.example.loki.theme.LokiSuccessGreen
 import com.example.loki.theme.LokiWarningAmber
 import com.example.loki.ui.components.LokiBadge
 import com.example.loki.ui.components.LokiCard
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun CalendarScreen(
-    modifier: Modifier = Modifier,
-    repository: LokiRepository = remember { DefaultLokiRepository() }
+    modifier: Modifier = Modifier
 ) {
-    val reminders by repository.getReminders().collectAsState(initial = emptyList())
+    val context = LocalContext.current
+    val repository = (context.applicationContext as LokiApplication).repository
+
+    val viewModel: EventViewModel = viewModel(
+        factory = object : ViewModelProvider.Factory {
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                @Suppress("UNCHECKED_CAST")
+                return EventViewModel(repository) as T
+            }
+        }
+    )
+
+    val events by viewModel.allEvents.collectAsState()
     var selectedFilter by remember { mutableStateOf("All") }
-    val completedIds = remember { mutableStateListOf<String>() }
+    val completedIds = remember { mutableStateListOf<Long>() }
 
-    val filters = listOf("All", "Due Soon", "High Priority", "Document Deadlines")
+    val filters = listOf("All", "Due Soon", "Document Deadlines")
 
-    val filteredReminders = reminders.filter { rem ->
+    val now = System.currentTimeMillis()
+    val threeDaysMillis = 3L * 24 * 60 * 60 * 1000
+
+    val filteredEvents = events.filter { ev ->
         when (selectedFilter) {
-            "Due Soon" -> rem.daysRemaining <= 3
-            "High Priority" -> rem.priority == ReminderPriority.URGENT || rem.priority == ReminderPriority.HIGH
-            "Document Deadlines" -> rem.sourceDocumentTitle != null
+            "Due Soon" -> (ev.startTimeMillis - now) in 0..threeDaysMillis
+            "Document Deadlines" -> ev.linkedDocumentId != null
             else -> true
         }
-    }
+    }.sortedBy { it.startTimeMillis }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -79,7 +73,6 @@ fun CalendarScreen(
         ) {
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Calendar Schedule Banner
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -111,7 +104,7 @@ fun CalendarScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Scheduled via Android AlarmManager without cloud sync",
+                            text = "Scheduled locally using WorkManager",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -121,7 +114,6 @@ fun CalendarScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Filter Tabs
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -154,15 +146,16 @@ fun CalendarScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                items(filteredReminders) { reminder ->
-                    val isChecked = completedIds.contains(reminder.id)
+                items(filteredEvents, key = { it.id }) { event ->
+                    val isChecked = completedIds.contains(event.id)
                     CalendarReminderCard(
-                        reminder = reminder,
+                        event = event,
                         isDone = isChecked,
                         onToggle = {
-                            if (isChecked) completedIds.remove(reminder.id)
-                            else completedIds.add(reminder.id)
-                        }
+                            if (isChecked) completedIds.remove(event.id)
+                            else completedIds.add(event.id)
+                        },
+                        onDelete = { viewModel.deleteEvent(event) }
                     )
                 }
                 item {
@@ -171,8 +164,28 @@ fun CalendarScreen(
             }
         }
 
+        var showAddDialog by remember { mutableStateOf(false) }
+
+        if (showAddDialog) {
+            AddEventDialog(
+                onDismiss = { showAddDialog = false },
+                onSave = { title, desc, time, loc, reminderMins ->
+                    viewModel.saveEvent(
+                        title = title,
+                        description = desc,
+                        startTimeMillis = time,
+                        endTimeMillis = null,
+                        location = loc,
+                        reminderMinutesBefore = reminderMins,
+                        recurrenceRule = null
+                    )
+                    showAddDialog = false
+                }
+            )
+        }
+
         FloatingActionButton(
-            onClick = { /* New Reminder form */ },
+            onClick = { showAddDialog = true },
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier
@@ -193,10 +206,18 @@ fun CalendarScreen(
 
 @Composable
 private fun CalendarReminderCard(
-    reminder: LokiReminder,
+    event: EventEntity,
     isDone: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onDelete: () -> Unit
 ) {
+    val df = SimpleDateFormat("MMM dd, yyyy h:mm a", Locale.getDefault())
+    val dueDateText = df.format(Date(event.startTimeMillis))
+
+    val now = System.currentTimeMillis()
+    val diff = event.startTimeMillis - now
+    val daysRemaining = (diff / (1000 * 60 * 60 * 24)).toInt()
+
     LokiCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -213,42 +234,113 @@ private fun CalendarReminderCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = reminder.title,
+                    text = event.title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Due: ${reminder.dueDateText} • ${reminder.category}",
+                    text = "Due: $dueDateText",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                reminder.sourceDocumentTitle?.let { doc ->
+                if (!event.location.isNullOrEmpty()) {
                     Text(
-                        text = "Document: $doc",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
+                        text = "Location: ${event.location}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            val badgeColor = when (reminder.priority) {
-                ReminderPriority.URGENT -> LokiErrorRed.copy(alpha = 0.2f)
-                ReminderPriority.HIGH -> LokiWarningAmber.copy(alpha = 0.2f)
-                ReminderPriority.NORMAL -> MaterialTheme.colorScheme.primaryContainer
-            }
-            val textBadgeColor = when (reminder.priority) {
-                ReminderPriority.URGENT -> LokiErrorRed
-                ReminderPriority.HIGH -> LokiWarningAmber
-                ReminderPriority.NORMAL -> MaterialTheme.colorScheme.onPrimaryContainer
-            }
+            Column(horizontalAlignment = Alignment.End) {
+                val badgeColor = if (daysRemaining < 0) LokiErrorRed.copy(alpha = 0.2f)
+                else if (daysRemaining <= 1) LokiWarningAmber.copy(alpha = 0.2f)
+                else MaterialTheme.colorScheme.primaryContainer
 
-            LokiBadge(
-                text = if (isDone) "Completed" else if (reminder.daysRemaining <= 1) "Tomorrow" else "${reminder.daysRemaining}d left",
-                containerColor = if (isDone) LokiSuccessGreen.copy(alpha = 0.15f) else badgeColor,
-                contentColor = if (isDone) LokiSuccessGreen else textBadgeColor
-            )
+                val textBadgeColor = if (daysRemaining < 0) LokiErrorRed
+                else if (daysRemaining <= 1) LokiWarningAmber
+                else MaterialTheme.colorScheme.onPrimaryContainer
+
+                val badgeText = if (isDone) "Completed" else if (daysRemaining < 0) "Overdue" else if (daysRemaining == 0) "Today" else if (daysRemaining == 1) "Tomorrow" else "${daysRemaining}d left"
+
+                LokiBadge(
+                    text = badgeText,
+                    containerColor = if (isDone) LokiSuccessGreen.copy(alpha = 0.15f) else badgeColor,
+                    contentColor = if (isDone) LokiSuccessGreen else textBadgeColor
+                )
+                
+                IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Delete event",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+fun AddEventDialog(
+    onDismiss: () -> Unit,
+    onSave: (String, String?, Long, String?, Int?) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var location by remember { mutableStateOf("") }
+    var reminderMinutesStr by remember { mutableStateOf("10") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New Reminder") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Description (Optional)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = location,
+                    onValueChange = { location = it },
+                    label = { Text("Location (Optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = reminderMinutesStr,
+                    onValueChange = { reminderMinutesStr = it },
+                    label = { Text("Reminder (Minutes before)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val mins = reminderMinutesStr.toIntOrNull()
+                    val time = System.currentTimeMillis() + 60000 * 5 // Demo: set 5 minutes from now
+                    onSave(title, description.ifEmpty { null }, time, location.ifEmpty { null }, mins)
+                },
+                enabled = title.isNotBlank()
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }

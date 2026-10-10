@@ -1,5 +1,6 @@
 package com.example.loki
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,28 +25,34 @@ import com.example.loki.ui.documents.DocumentsScreen
 import com.example.loki.ui.finance.FinanceScreen
 import com.example.loki.ui.home.HomeScreen
 import com.example.loki.ui.navigation.LokiDestination
+import com.example.loki.ui.statistics.StatisticsScreen
 
 @Composable
 fun MainNavigation() {
     var currentDestination by remember { mutableStateOf(LokiDestination.HOME) }
     var activeAgentPrompt by remember { mutableStateOf<String?>(null) }
+    var showStatistics by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = showStatistics) {
+        showStatistics = false
+    }
 
     Scaffold(
         topBar = {
             LokiTopAppBar(
-                title = when (currentDestination) {
+                title = if (showStatistics) "Advanced Statistics" else when (currentDestination) {
                     LokiDestination.HOME -> "Loki"
                     LokiDestination.DOCUMENTS -> "Document Vault"
                     LokiDestination.FINANCE -> "Finance Manager"
                     LokiDestination.CALENDAR -> "Calendar & Deadlines"
-                    LokiDestination.AGENT -> "Loki AI"
+                    LokiDestination.AGENT -> "Finance Assistant"
                 },
-                subtitle = when (currentDestination) {
+                subtitle = if (showStatistics) "Spending Analytics" else when (currentDestination) {
                     LokiDestination.HOME -> "Personal Life Assistant"
                     LokiDestination.DOCUMENTS -> "Secure Local Storage"
                     LokiDestination.FINANCE -> "Deterministic Budgeting"
                     LokiDestination.CALENDAR -> "Local Reminders & Alarms"
-                    LokiDestination.AGENT -> "Private On-Device Assistant"
+                    LokiDestination.AGENT -> "Intelligent Ledger Querying"
                 }
             )
         },
@@ -54,11 +61,12 @@ fun MainNavigation() {
                 containerColor = MaterialTheme.colorScheme.surface
             ) {
                 LokiDestination.values().forEach { destination ->
-                    val isSelected = currentDestination == destination
+                    val isSelected = currentDestination == destination && !showStatistics
                     NavigationBarItem(
                         selected = isSelected,
                         onClick = {
                             currentDestination = destination
+                            showStatistics = false
                         },
                         icon = {
                             Icon(
@@ -86,28 +94,34 @@ fun MainNavigation() {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            Crossfade(
-                targetState = currentDestination,
-                label = "navigation_transition"
-            ) { destination ->
-                when (destination) {
-                    LokiDestination.HOME -> {
-                        HomeScreen(
-                            onNavigate = { target -> currentDestination = target },
-                            onQuickPrompt = { prompt -> activeAgentPrompt = prompt }
-                        )
-                    }
-                    LokiDestination.DOCUMENTS -> {
-                        DocumentsScreen()
-                    }
-                    LokiDestination.FINANCE -> {
-                        FinanceScreen()
-                    }
-                    LokiDestination.CALENDAR -> {
-                        CalendarScreen()
-                    }
-                    LokiDestination.AGENT -> {
-                        LokiAgentScreen(initialPrompt = activeAgentPrompt)
+            if (showStatistics) {
+                StatisticsScreen()
+            } else {
+                Crossfade(
+                    targetState = currentDestination,
+                    label = "navigation_transition"
+                ) { destination ->
+                    when (destination) {
+                        LokiDestination.HOME -> {
+                            HomeScreen(
+                                onNavigate = { target -> currentDestination = target },
+                                onQuickPrompt = { prompt -> activeAgentPrompt = prompt }
+                            )
+                        }
+                        LokiDestination.DOCUMENTS -> {
+                            DocumentsScreen()
+                        }
+                        LokiDestination.FINANCE -> {
+                            FinanceScreen(
+                                onNavigateToStatistics = { showStatistics = true }
+                            )
+                        }
+                        LokiDestination.CALENDAR -> {
+                            CalendarScreen()
+                        }
+                        LokiDestination.AGENT -> {
+                            LokiAgentScreen(initialPrompt = activeAgentPrompt)
+                        }
                     }
                 }
             }

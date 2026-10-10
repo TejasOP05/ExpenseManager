@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,14 +51,38 @@ import com.example.loki.ui.components.LokiBadge
 import com.example.loki.ui.components.LokiCard
 import com.example.loki.ui.components.LokiEmptyState
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.loki.LokiApplication
+
 @Composable
 fun DocumentsScreen(
-    modifier: Modifier = Modifier,
-    repository: LokiRepository = remember { DefaultLokiRepository() }
+    modifier: Modifier = Modifier
 ) {
-    val documents by repository.getDocuments().collectAsState(initial = emptyList())
+    val context = LocalContext.current
+    val app = context.applicationContext as LokiApplication
+    val viewModel: DocumentsViewModel = viewModel(
+        factory = DocumentsViewModel.Factory(app.repository)
+    )
+    val documents by viewModel.documents.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
+    var selectedDocumentId by remember { mutableStateOf<String?>(null) }
+    if (selectedDocumentId != null) {
+        DocumentDetailsScreen(documentId = selectedDocumentId!!, onBack = { selectedDocumentId = null })
+        return
+    }
+
     var selectedCategory by remember { mutableStateOf(DocumentCategory.ALL) }
+
+    val documentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let {
+            viewModel.importDocument(it)
+        }
+    }
 
     val filteredDocuments = documents.filter { doc ->
         val matchesSearch = searchQuery.isBlank() ||
@@ -119,6 +144,9 @@ fun DocumentsScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            var documentToRename by remember { mutableStateOf<LokiDocument?>(null) }
+            var documentToDelete by remember { mutableStateOf<LokiDocument?>(null) }
+
             if (filteredDocuments.isEmpty()) {
                 LokiEmptyState(
                     icon = Icons.Default.Folder,
@@ -132,18 +160,79 @@ fun DocumentsScreen(
                     modifier = Modifier.weight(1f)
                 ) {
                     items(filteredDocuments) { doc ->
-                        DocumentItemCard(document = doc)
+                        DocumentItemCard(
+                            document = doc,
+                            onRenameClick = { documentToRename = doc },
+                            onDeleteClick = { documentToDelete = doc },
+                            onClick = { selectedDocumentId = doc.id }
+                        )
                     }
                     item {
                         Spacer(modifier = Modifier.height(72.dp)) // Space for FAB
                     }
                 }
             }
+
+            documentToRename?.let { doc ->
+                var newTitle by remember { mutableStateOf(doc.title) }
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { documentToRename = null },
+                    title = { Text("Rename Document") },
+                    text = {
+                        OutlinedTextField(
+                            value = newTitle,
+                            onValueChange = { newTitle = it },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                if (newTitle.isNotBlank()) {
+                                    viewModel.renameDocument(doc.id, newTitle)
+                                }
+                                documentToRename = null
+                            }
+                        ) {
+                            Text("Save")
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { documentToRename = null }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
+            }
+
+            documentToDelete?.let { doc ->
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { documentToDelete = null },
+                    title = { Text("Delete Document") },
+                    text = { Text("Are you sure you want to delete '${doc.title}'? This action cannot be undone.") },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                viewModel.deleteDocument(doc.id)
+                                documentToDelete = null
+                            }
+                        ) {
+                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { documentToDelete = null }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
+            }
         }
 
         // Floating Action Button for Document Import
         FloatingActionButton(
-            onClick = { /* Will connect to system picker in Milestone 2 */ },
+            onClick = { documentLauncher.launch(arrayOf("*/*")) },
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier
@@ -163,8 +252,13 @@ fun DocumentsScreen(
 }
 
 @Composable
-private fun DocumentItemCard(document: LokiDocument) {
-    LokiCard(modifier = Modifier.fillMaxWidth()) {
+private fun DocumentItemCard(
+    document: LokiDocument,
+    onRenameClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+    onClick: () -> Unit = {}
+) {
+    LokiCard(modifier = Modifier.fillMaxWidth().clickable { onClick() }) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -209,11 +303,33 @@ private fun DocumentItemCard(document: LokiDocument) {
                 }
             }
 
-            LokiBadge(
-                text = "On-Device",
-                containerColor = LokiSuccessGreen.copy(alpha = 0.15f),
-                contentColor = LokiSuccessGreen
-            )
+            var expanded by androidx.compose.runtime.remember { mutableStateOf(false) }
+            Box {
+                androidx.compose.material3.IconButton(onClick = { expanded = true }) {
+                    Icon(imageVector = Icons.Default.MoreVert, contentDescription = "Options")
+                }
+                androidx.compose.material3.DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false }
+                ) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Rename") },
+                        onClick = {
+                            expanded = false
+                            onRenameClick()
+                        }
+                    )
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            expanded = false
+                            onDeleteClick()
+                        }
+                    )
+                }
+            }
         }
     }
 }
+
+

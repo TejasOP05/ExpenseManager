@@ -73,6 +73,20 @@ class HomeViewModelTest {
             override fun getChatMessages(): Flow<List<LokiChatMessage>> = flow { emit(emptyList()) }
             override suspend fun sendChatMessage(userText: String): LokiChatMessage = throw NotImplementedError()
             override fun toggleEmptyState(empty: Boolean) {}
+            override suspend fun importDocument(uri: android.net.Uri) {}
+            override suspend fun renameDocument(id: String, newTitle: String) {}
+            override suspend fun deleteDocument(id: String) {}
+            override suspend fun retryExtraction(id: String) {}
+            override suspend fun addTransaction(transaction: com.example.loki.data.local.TransactionEntity) {}
+            override suspend fun deleteTransaction(transaction: com.example.loki.data.local.TransactionEntity) {}
+            override suspend fun importTransactions(transactions: List<com.example.loki.data.local.TransactionEntity>): Int = 0
+            override fun getAllEvents(): Flow<List<com.example.loki.data.local.EventEntity>> = flow { emit(emptyList()) }
+            override fun getUpcomingEvents(now: Long): Flow<List<com.example.loki.data.local.EventEntity>> = flow { emit(emptyList()) }
+            override fun getEventsInRange(start: Long, end: Long): Flow<List<com.example.loki.data.local.EventEntity>> = flow { emit(emptyList()) }
+            override suspend fun getEventById(id: Long): com.example.loki.data.local.EventEntity? = null
+            override suspend fun insertEvent(event: com.example.loki.data.local.EventEntity): Long = 0L
+            override suspend fun updateEvent(event: com.example.loki.data.local.EventEntity) {}
+            override suspend fun deleteEvent(event: com.example.loki.data.local.EventEntity) {}
         }
 
         val viewModel = HomeViewModel(failingRepo)
@@ -81,3 +95,5 @@ class HomeViewModelTest {
         assertTrue(state.message.contains("Disk Read Error"))
     }
 }
+
+

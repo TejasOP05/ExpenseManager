@@ -72,4 +72,14 @@ class HomeViewModel(
         _isSimulatedEmpty.value = next
         repository.toggleEmptyState(next)
     }
+
+    class Factory(private val repository: LokiRepository) : androidx.lifecycle.ViewModelProvider.Factory {
+        override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+            if (modelClass.isAssignableFrom(HomeViewModel::class.java)) {
+                @Suppress("UNCHECKED_CAST")
+                return HomeViewModel(repository) as T
+            }
+            throw IllegalArgumentException("Unknown ViewModel class")
+        }
+    }
 }

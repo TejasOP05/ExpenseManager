@@ -14,6 +14,8 @@ enum class DocumentCategory(val displayName: String) {
 enum class DocumentStatus {
     VERIFIED,
     PENDING_OCR,
+    PROCESSING_OCR,
+    OCR_FAILED,
     ARCHIVED
 }
 
@@ -26,7 +28,10 @@ data class LokiDocument(
     val importDate: String,
     val extractedDate: String? = null,
     val extractedAmount: Double? = null,
-    val status: DocumentStatus = DocumentStatus.VERIFIED
+    val status: DocumentStatus = DocumentStatus.VERIFIED,
+    val extractedText: String? = null,
+    val extractionTimestampMillis: Long? = null,
+    val extractionError: String? = null
 )
 
 enum class ReminderPriority {
@@ -57,20 +62,40 @@ data class LokiBill(
     val sourceDocumentName: String? = null
 )
 
+enum class TransactionType {
+    INCOME, EXPENSE
+}
+
+enum class TransactionCategory(val displayName: String) {
+    FOOD("Food"),
+    TRANSPORT("Transport"),
+    RENT("Rent"),
+    SHOPPING("Shopping"),
+    UTILITIES("Utilities"),
+    HEALTHCARE("Healthcare"),
+    ENTERTAINMENT("Entertainment"),
+    EDUCATION("Education"),
+    SALARY("Salary"),
+    OTHER("Other")
+}
+
 data class LokiTransaction(
     val id: String,
     val description: String,
-    val amount: Double,
+    val amountPaise: Long,
     val dateText: String,
     val category: String,
-    val isDebit: Boolean = true
-)
+    val isDebit: Boolean
+) {
+    val amount: Double get() = amountPaise / 100.0
+}
 
 data class FinanceOverview(
     val monthlySpendTotal: Double,
     val upcomingBillsTotal: Double,
     val pendingBillsCount: Int,
-    val activeSubscriptionsCount: Int
+    val activeSubscriptionsCount: Int,
+    val categoryTotals: Map<String, Double> = emptyMap()
 )
 
 enum class MessageSender {
@@ -93,3 +118,4 @@ data class LokiChatMessage(
     val toolCall: LokiToolCall? = null,
     val groundedEvidence: String? = null
 )
+
