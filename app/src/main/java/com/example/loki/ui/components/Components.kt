@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -209,7 +210,6 @@ fun LokiSectionHeader(
 fun LokiStatCard(
     title: String,
     value: String,
-    subtitle: String,
     icon: ImageVector,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier,
@@ -260,50 +260,43 @@ fun LokiStatCard(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
 
 @Composable
-fun LokiQuickActionButton(
+fun LokiQuickAction(
     icon: ImageVector,
     label: String,
+    color: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .fillMaxWidth()
             .clickable { onClick() }
-            .padding(8.dp)
+            .padding(16.dp)
     ) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.size(48.dp)
+            color = color.copy(alpha = 0.15f),
+            modifier = Modifier.size(56.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(24.dp)
+                    tint = color,
+                    modifier = Modifier.size(28.dp)
                 )
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center
@@ -364,3 +357,27 @@ fun LokiEmptyState(
         }
     }
 }
+
+fun getCategoryIcon(iconName: String): ImageVector {
+    return when (iconName) {
+        "restaurant" -> Icons.Default.Restaurant
+        "shopping_cart" -> Icons.Default.ShoppingCart
+        "directions_car" -> Icons.Default.DirectionsCar
+        "receipt_long" -> Icons.Default.ReceiptLong
+        "local_hospital" -> Icons.Default.LocalHospital
+        "category" -> Icons.Default.Category
+        "account_balance" -> Icons.Default.AccountBalance
+        "laptop" -> Icons.Default.Laptop
+        "trending_up" -> Icons.Default.TrendingUp
+        "card_giftcard" -> Icons.Default.CardGiftcard
+        "assignment_return" -> Icons.Default.AssignmentReturn
+        "attach_money" -> Icons.Default.AttachMoney
+        "savings" -> Icons.Default.Savings
+        "credit_card" -> Icons.Default.CreditCard
+        "wallet", "account_balance_wallet" -> Icons.Default.AccountBalanceWallet
+        "star", "movie", "entertainment" -> Icons.Default.Star
+        else -> Icons.Default.Category
+    }
+}
+
+fun Icons.Filled.getIcon(iconName: String): ImageVector = getCategoryIcon(iconName)

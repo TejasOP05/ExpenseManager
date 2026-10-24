@@ -1,7 +1,7 @@
 package com.example.loki.ui.home
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,568 +14,396 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.AddAlert
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.PostAdd
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TrendingDown
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.loki.domain.model.LokiBill
-import com.example.loki.domain.model.LokiDocument
-import com.example.loki.domain.model.LokiReminder
-import com.example.loki.domain.model.ReminderPriority
-import com.example.loki.theme.LokiAmberTertiaryDark
-import com.example.loki.theme.LokiAmberTertiaryLight
-import com.example.loki.theme.LokiErrorRed
-import com.example.loki.theme.LokiInfoBlue
-import com.example.loki.theme.LokiPurpleVault
-import com.example.loki.theme.LokiSuccessGreen
-import com.example.loki.theme.LokiTealPrimaryDark
-import com.example.loki.theme.LokiTealPrimaryLight
-import com.example.loki.theme.LokiWarningAmber
-import com.example.loki.ui.components.LokiBadge
+import com.example.loki.data.LokiRepository
+import com.example.loki.domain.model.Category
+import com.example.loki.domain.model.FinanceOverview
+import com.example.loki.domain.model.Transaction
 import com.example.loki.ui.components.LokiCard
 import com.example.loki.ui.components.LokiEmptyState
-import com.example.loki.ui.components.LokiQuickActionButton
+import com.example.loki.ui.components.LokiQuickAction
 import com.example.loki.ui.components.LokiSectionHeader
 import com.example.loki.ui.components.LokiStatCard
-import com.example.loki.ui.navigation.LokiDestination
+import com.example.loki.ui.components.getCategoryIcon
+import com.example.loki.ui.finance.FinanceViewModel
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-import com.example.loki.LokiApplication
-import androidx.compose.ui.platform.LocalContext
-
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    onNavigate: (LokiDestination) -> Unit,
-    modifier: Modifier = Modifier,
-    onQuickPrompt: ((String) -> Unit)? = null
+    viewModel: HomeViewModel = viewModel(),
+    financeViewModel: FinanceViewModel = viewModel(),
+    repository: LokiRepository,
+    categories: List<Category>,
+    onNavigateToImport: () -> Unit = {},
+    onNavigateToTransactions: () -> Unit,
+    onNavigateToAnalysis: () -> Unit,
+    onNavigateToSettings: () -> Unit = {},
+    onNavigateToCategories: () -> Unit
 ) {
-    val context = LocalContext.current
-    val app = context.applicationContext as LokiApplication
-    val viewModel: HomeViewModel = viewModel(
-        factory = HomeViewModel.Factory(app.repository)
-    )
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val overview by viewModel.overview.collectAsStateWithLifecycle()
+    val recentTransactions by viewModel.recentTransactions.collectAsStateWithLifecycle()
+    val currentMonthLabel by viewModel.currentMonthLabel.collectAsStateWithLifecycle()
+    val importState by financeViewModel.importState.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
 
-    when (val currentState = state) {
-        is HomeUiState.Loading -> {
-            Box(
-                modifier = modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            }
-        }
-        is HomeUiState.Error -> {
-            LokiEmptyState(
-                icon = Icons.Default.Refresh,
-                title = "Unable to load dashboard",
-                description = currentState.message,
-                modifier = modifier.fillMaxSize()
-            )
-        }
-        is HomeUiState.Success -> {
-            HomeContent(
-                state = currentState,
-                onNavigate = onNavigate,
-                onToggleEmpty = { viewModel.toggleEmptyState() },
-                onQuickPrompt = onQuickPrompt,
-                modifier = modifier
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeContent(
-    state: HomeUiState.Success,
-    onNavigate: (LokiDestination) -> Unit,
-    onToggleEmpty: () -> Unit,
-    onQuickPrompt: ((String) -> Unit)?,
-    modifier: Modifier = Modifier
-) {
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            Spacer(modifier = Modifier.height(4.dp))
-            LokiAgentPromptBanner(
-                onPromptSelected = { prompt ->
-                    onQuickPrompt?.invoke(prompt)
-                    onNavigate(LokiDestination.AGENT)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Loki Finance") },
+                actions = {
+                    IconButton(onClick = onNavigateToSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                    }
                 },
-                onChatClick = { onNavigate(LokiDestination.AGENT) }
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
             )
-        }
-
-        // Quick Actions Row
-        item {
-            LokiCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceAround
-                ) {
-                    LokiQuickActionButton(
-                        icon = Icons.Default.PostAdd,
-                        label = "Import Doc",
-                        onClick = { onNavigate(LokiDestination.DOCUMENTS) }
-                    )
-                    LokiQuickActionButton(
-                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                        label = "Add Expense",
-                        onClick = { onNavigate(LokiDestination.FINANCE) }
-                    )
-                    LokiQuickActionButton(
-                        icon = Icons.Default.AddAlert,
-                        label = "Set Reminder",
-                        onClick = { onNavigate(LokiDestination.CALENDAR) }
-                    )
-                    LokiQuickActionButton(
-                        icon = Icons.Default.AutoAwesome,
-                        label = "Ask Loki",
-                        onClick = { onNavigate(LokiDestination.AGENT) }
-                    )
-                }
+        },
+        containerColor = MaterialTheme.colorScheme.surface
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Upload Statement CTA (prominent when no data overall)
+            if (recentTransactions.isEmpty()) {
+                UploadStatementCard(onClick = onNavigateToImport)
+            } else {
+                // Finance Overview Cards for strictly current month
+                FinanceOverviewCards(overview = overview, monthLabel = currentMonthLabel)
             }
-        }
 
-        // Metrics Overview
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                LokiStatCard(
-                    title = "Monthly Spend",
-                    value = if (state.isEmpty) "₹0" else "₹56,830",
-                    subtitle = if (state.isEmpty) "No transactions" else "${state.financeOverview.activeSubscriptionsCount} active subs",
-                    icon = Icons.Default.AccountBalanceWallet,
-                    accentColor = LokiTealPrimaryLight,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onNavigate(LokiDestination.FINANCE) }
-                )
-                LokiStatCard(
-                    title = "Upcoming Bills",
-                    value = if (state.isEmpty) "₹0" else "₹17,909",
-                    subtitle = if (state.isEmpty) "All settled" else "${state.financeOverview.pendingBillsCount} bills due soon",
-                    icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                    accentColor = LokiAmberTertiaryLight,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onNavigate(LokiDestination.FINANCE) }
-                )
-            }
-        }
+            // Quick Actions
+            QuickActionsRow(
+                onImportStatement = onNavigateToImport,
+                onAddTransaction = onNavigateToTransactions,
+                onViewAnalysis = onNavigateToAnalysis,
+                onManageCategories = onNavigateToCategories
+            )
 
-        // Empty state demonstration switch
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onToggleEmpty) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Toggle sample data",
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (state.isEmpty) "Load Sample Data" else "View Empty State",
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-            }
-        }
+            // Recent Transactions
+            LokiSectionHeader(
+                title = "Recent Transactions",
+                actionText = "View All",
+                onActionClick = onNavigateToTransactions
+            )
 
-        if (state.isEmpty) {
-            item {
+            if (recentTransactions.isEmpty()) {
                 LokiEmptyState(
-                    icon = Icons.Default.Folder,
-                    title = "Your Life Vault is Empty",
-                    description = "Import your first document (insurance, bill, lease) or ask Loki to organize your tasks.",
-                    actionButtonText = "Import First Document",
-                    onActionClick = { onNavigate(LokiDestination.DOCUMENTS) }
+                    icon = Icons.Default.ReceiptLong,
+                    title = "No recent transactions",
+                    description = "Transactions will appear here"
                 )
-            }
-        } else {
-            // Upcoming Deadlines & Reminders Section
-            item {
-                LokiSectionHeader(
-                    title = "Upcoming Deadlines & Reminders",
-                    actionText = "See all (${state.reminders.size})",
-                    onActionClick = { onNavigate(LokiDestination.CALENDAR) }
+            } else {
+                RecentTransactionsList(
+                    transactions = recentTransactions,
+                    categories = categories,
+                    modifier = Modifier.weight(1f)
                 )
             }
 
-            items(state.reminders) { reminder ->
-                ReminderDashboardCard(reminder = reminder, onClick = { onNavigate(LokiDestination.CALENDAR) })
-            }
-
-            // Upcoming Bills Section
-            item {
-                Spacer(modifier = Modifier.height(4.dp))
-                LokiSectionHeader(
-                    title = "Upcoming Bills",
-                    actionText = "Manage bills",
-                    onActionClick = { onNavigate(LokiDestination.FINANCE) }
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.padding(16.dp).fillMaxWidth()
                 )
             }
-
-            items(state.bills) { bill ->
-                BillDashboardCard(bill = bill, onClick = { onNavigate(LokiDestination.FINANCE) })
-            }
-
-            // Recently Stored Documents Section
-            item {
-                Spacer(modifier = Modifier.height(4.dp))
-                LokiSectionHeader(
-                    title = "Document Vault Snapshot",
-                    actionText = "View vault (${state.documents.size})",
-                    onActionClick = { onNavigate(LokiDestination.DOCUMENTS) }
-                )
-            }
-
-            items(state.documents) { document ->
-                DocumentDashboardCard(document = document, onClick = { onNavigate(LokiDestination.DOCUMENTS) })
-            }
-        }
-
-        // Privacy Guarantee Footer Card
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
-            LokiCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Security",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Private by Architecture",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Documents and extracted records stay strictly in your local app storage. No remote servers, no cloud telemetry.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
 
 @Composable
-private fun LokiAgentPromptBanner(
-    onPromptSelected: (String) -> Unit,
-    onChatClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-        ),
+fun UploadStatementCard(onClick: () -> Unit) {
+    LokiCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onChatClick() }
+            .padding(16.dp),
+        onClick = onClick
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = "Loki AI",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Ask Loki Anything",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Local AI agent ready to search documents, plan bills & set tasks",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Suggested queries
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                item {
-                    PromptChip(text = "Find car insurance renewal", onClick = { onPromptSelected("Find my car insurance policy and check when it renews.") })
-                }
-                item {
-                    PromptChip(text = "What bills are due this week?", onClick = { onPromptSelected("What bills are due this week?") })
-                }
-                item {
-                    PromptChip(text = "Summarize recent expenses", onClick = { onPromptSelected("Review my recent expenses and show me where I could save money.") })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PromptChip(text: String, onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-        ),
-        modifier = Modifier.clickable { onClick() }
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Icon(
+                imageVector = Icons.Default.CloudUpload,
+                contentDescription = "Upload",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(64.dp)
+            )
             Text(
-                text = "✨ $text",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                text = "Get Started",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
             )
+            Text(
+                text = "Import your Bank of Maharashtra statement to automatically extract and categorize transactions",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Button(
+                onClick = onClick,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Import Statement")
+            }
         }
     }
 }
 
 @Composable
-private fun ReminderDashboardCard(
-    reminder: LokiReminder,
-    onClick: () -> Unit
-) {
-    LokiCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick
+fun FinanceOverviewCards(overview: FinanceOverview, monthLabel: String = "") {
+    Column(
+        modifier = Modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = reminder.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Due: ${reminder.dueDateText}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    reminder.sourceDocumentTitle?.let { doc ->
-                        Text(
-                            text = "• Linked: $doc",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            val badgeColor = when (reminder.priority) {
-                ReminderPriority.URGENT -> LokiErrorRed.copy(alpha = 0.2f)
-                ReminderPriority.HIGH -> LokiWarningAmber.copy(alpha = 0.2f)
-                ReminderPriority.NORMAL -> MaterialTheme.colorScheme.primaryContainer
-            }
-            val textBadgeColor = when (reminder.priority) {
-                ReminderPriority.URGENT -> LokiErrorRed
-                ReminderPriority.HIGH -> LokiWarningAmber
-                ReminderPriority.NORMAL -> MaterialTheme.colorScheme.onPrimaryContainer
-            }
-
-            LokiBadge(
-                text = if (reminder.daysRemaining <= 1) "Due Soon" else "In ${reminder.daysRemaining}d",
-                containerColor = badgeColor,
-                contentColor = textBadgeColor
-            )
-        }
-    }
-}
-
-@Composable
-private fun BillDashboardCard(
-    bill: LokiBill,
-    onClick: () -> Unit
-) {
-    LokiCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        if (monthLabel.isNotBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = bill.payee,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Due: ${bill.dueDateText} ${if (bill.isRecurring) "• Recurring" else ""}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "₹${"%,.2f".format(bill.amount)}",
+                    text = "Current Month ($monthLabel)",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontWeight = FontWeight.Bold
                 )
-                LokiBadge(
-                    text = if (bill.daysRemaining == 1) "Due Tomorrow" else "Pending",
-                    containerColor = if (bill.daysRemaining <= 1) LokiWarningAmber.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = if (bill.daysRemaining <= 1) LokiWarningAmber else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                ) {
+                    Text(
+                        text = "${overview.transactionCount} transactions",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun DocumentDashboardCard(
-    document: LokiDocument,
-    onClick: () -> Unit
-) {
-    LokiCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick
-    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(LokiPurpleVault.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Description,
-                    contentDescription = null,
-                    tint = LokiPurpleVault,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = document.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "${document.category.displayName} • ${document.fileSize}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                document.extractedDate?.let { date ->
-                    Text(
-                        text = "Renewal / Due: $date",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            LokiBadge(
-                text = document.status.name,
-                containerColor = LokiSuccessGreen.copy(alpha = 0.15f),
-                contentColor = LokiSuccessGreen
+            LokiStatCard(
+                title = "Income",
+                value = "₹${formatAmount(overview.totalIncome)}",
+                accentColor = MaterialTheme.colorScheme.tertiary,
+                icon = Icons.Default.TrendingUp,
+                modifier = Modifier.weight(1f)
+            )
+            LokiStatCard(
+                title = "Expenses",
+                value = "₹${formatAmount(overview.totalExpense)}",
+                accentColor = MaterialTheme.colorScheme.error,
+                icon = Icons.Default.TrendingDown,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            LokiStatCard(
+                title = "Net Flow",
+                value = "₹${formatAmount(overview.netCashFlow)}",
+                accentColor = if (overview.netCashFlow >= 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+                icon = if (overview.netCashFlow >= 0) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                modifier = Modifier.weight(1f)
+            )
+            LokiStatCard(
+                title = "Avg / Day",
+                value = "₹${formatAmount(if (overview.totalExpense > 0) overview.totalExpense / 30.0 else 0.0)}",
+                accentColor = MaterialTheme.colorScheme.primary,
+                icon = Icons.Default.CalendarMonth,
+                modifier = Modifier.weight(1f)
             )
         }
     }
+}
+
+@Composable
+fun QuickActionsRow(
+    onImportStatement: () -> Unit,
+    onAddTransaction: () -> Unit,
+    onViewAnalysis: () -> Unit,
+    onManageCategories: () -> Unit
+) {
+    Column(
+        modifier = Modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        LokiSectionHeader(title = "Quick Actions")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            LokiQuickAction(
+                icon = Icons.Default.PictureAsPdf,
+                label = "Import Statement",
+                color = MaterialTheme.colorScheme.primary,
+                onClick = onImportStatement,
+                modifier = Modifier.weight(1f)
+            )
+            LokiQuickAction(
+                icon = Icons.Default.Add,
+                label = "Add Transaction",
+                color = MaterialTheme.colorScheme.tertiary,
+                onClick = onAddTransaction,
+                modifier = Modifier.weight(1f)
+            )
+            LokiQuickAction(
+                icon = Icons.Default.Analytics,
+                label = "View Analysis",
+                color = MaterialTheme.colorScheme.secondary,
+                onClick = onViewAnalysis,
+                modifier = Modifier.weight(1f)
+            )
+            LokiQuickAction(
+                icon = Icons.Default.Category,
+                label = "Categories",
+                color = MaterialTheme.colorScheme.outline,
+                onClick = onManageCategories,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+fun RecentTransactionsList(
+    transactions: List<Transaction>,
+    categories: List<Category>,
+    modifier: Modifier = Modifier
+) {
+    val catMap = categories.associateBy { it.id }
+    val dateFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+
+    LazyColumn(
+        modifier = modifier.padding(16.dp).fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(transactions.take(10)) { tx ->
+            val category = catMap[tx.categoryId]
+            val catName = category?.name ?: "Unknown"
+            val catColor = category?.color ?: 0xFF9E9E9E.toInt()
+            val catIcon = category?.icon?.let { getCategoryIcon(it) } ?: Icons.Default.Category
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(
+                                    color = Color(catColor).copy(alpha = 0.15f),
+                                    shape = RoundedCornerShape(10.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = catIcon,
+                                contentDescription = catName,
+                                tint = Color(catColor),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Column(horizontalAlignment = Alignment.Start) {
+                            Text(
+                                text = catName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = dateFormat.format(Date(tx.dateMillis)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "${if (tx.isExpense) "-" else "+"}₹${formatAmount(tx.amount)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (tx.isExpense) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatAmount(amount: Double): String {
+    return DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale.US)).format(amount)
 }

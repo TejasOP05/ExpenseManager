@@ -1,0 +1,30 @@
+# Ignore git and local environment
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Ignore Python caches
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+
+# Ignore Android build artifacts and Gradle
+app/
+.gradle/
+build/
+gradle/
+gradlew*
+local.properties
+.idea/
+.kotlin/
+*.apk
+*.aab
+
+# Ignore documentation and scratches
+final_report.md
+scratch/
+scratch_regex.kts

@@ -1,0 +1,26 @@
+# Root .gcloudignore: Exclude Android project, build artifacts, and local environments
+app/
+.gradle/
+build/
+gradle/
+gradlew*
+local.properties
+.idea/
+.kotlin/
+*.apk
+*.aab
+
+# Version control and local secrets
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Python caches and temporary files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+scratch/
+final_report.md
+scratch_regex.kts

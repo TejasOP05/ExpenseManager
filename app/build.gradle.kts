@@ -82,9 +82,9 @@ dependencies {
   androidTestImplementation(libs.androidx.test.espresso.core)
 
   // Navigation
-  implementation(libs.androidx.navigation3.ui)
-  implementation(libs.androidx.navigation3.runtime)
-  implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+  implementation("androidx.navigation:navigation-compose:2.7.7")
+  implementation("androidx.navigation:navigation-runtime-ktx:2.7.7")
+  implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
 
   // Room Database
   implementation(libs.androidx.room.runtime)

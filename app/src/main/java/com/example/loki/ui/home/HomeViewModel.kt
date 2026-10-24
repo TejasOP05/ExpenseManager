@@ -1,85 +1,86 @@
 package com.example.loki.ui.home
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.loki.data.DefaultLokiRepository
 import com.example.loki.data.LokiRepository
 import com.example.loki.domain.model.FinanceOverview
-import com.example.loki.domain.model.LokiBill
-import com.example.loki.domain.model.LokiDocument
-import com.example.loki.domain.model.LokiReminder
+import com.example.loki.domain.model.Transaction
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-
-sealed interface HomeUiState {
-    data object Loading : HomeUiState
-    data class Error(val message: String) : HomeUiState
-    data class Success(
-        val documents: List<LokiDocument>,
-        val reminders: List<LokiReminder>,
-        val bills: List<LokiBill>,
-        val financeOverview: FinanceOverview,
-        val isEmpty: Boolean = false
-    ) : HomeUiState
-}
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 class HomeViewModel(
-    private val repository: LokiRepository = DefaultLokiRepository()
+    private val repository: LokiRepository
 ) : ViewModel() {
 
-    private val _isSimulatedEmpty = MutableStateFlow(false)
+    private val _overview = MutableStateFlow(FinanceOverview())
+    val overview: StateFlow<FinanceOverview> = _overview.asStateFlow()
 
-    val uiState: StateFlow<HomeUiState> = combine(
-        repository.getDocuments(),
-        repository.getReminders(),
-        repository.getBills(),
-        repository.getFinanceOverview(),
-        _isSimulatedEmpty
-    ) { docs, rems, bills, fin, empty ->
-        val state: HomeUiState = if (empty) {
-            HomeUiState.Success(
-                documents = emptyList(),
-                reminders = emptyList(),
-                bills = emptyList(),
-                financeOverview = FinanceOverview(0.0, 0.0, 0, 0),
-                isEmpty = true
-            )
-        } else {
-            HomeUiState.Success(
-                documents = docs,
-                reminders = rems,
-                bills = bills,
-                financeOverview = fin,
-                isEmpty = docs.isEmpty() && rems.isEmpty() && bills.isEmpty()
-            )
-        }
-        state
-    }.catch { error ->
-        emit(HomeUiState.Error(error.message ?: "An unexpected error occurred."))
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = HomeUiState.Loading
-    )
+    private val _recentTransactions = MutableStateFlow<List<Transaction>>(emptyList())
+    val recentTransactions: StateFlow<List<Transaction>> = _recentTransactions.asStateFlow()
 
-    fun toggleEmptyState() {
-        val next = !_isSimulatedEmpty.value
-        _isSimulatedEmpty.value = next
-        repository.toggleEmptyState(next)
+    private val _currentMonthLabel = MutableStateFlow("")
+    val currentMonthLabel: StateFlow<String> = _currentMonthLabel.asStateFlow()
+
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    init {
+        loadData()
     }
 
-    class Factory(private val repository: LokiRepository) : androidx.lifecycle.ViewModelProvider.Factory {
-        override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-            if (modelClass.isAssignableFrom(HomeViewModel::class.java)) {
-                @Suppress("UNCHECKED_CAST")
-                return HomeViewModel(repository) as T
+    private fun loadData() {
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                // Get all transactions for the recent transactions list
+                val allTxs = repository.getAllTransactions().first()
+                _recentTransactions.value = allTxs.take(10)
+
+                // Strictly determine current month from real calendar date
+                val realNow = Calendar.getInstance()
+                val currentMonthStart = (realNow.clone() as Calendar).apply {
+                    set(Calendar.DAY_OF_MONTH, 1)
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+
+                val currentMonthEnd = (realNow.clone() as Calendar).apply {
+                    set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+                    set(Calendar.HOUR_OF_DAY, 23)
+                    set(Calendar.MINUTE, 59)
+                    set(Calendar.SECOND, 59)
+                    set(Calendar.MILLISECOND, 999)
+                }.timeInMillis
+
+                val currentMonthOverview = repository.getFinanceOverviewInRange(currentMonthStart, currentMonthEnd)
+                _overview.value = currentMonthOverview
+                _currentMonthLabel.value = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(realNow.time)
+            } catch (_: Exception) {
+            } finally {
+                _isLoading.value = false
             }
-            throw IllegalArgumentException("Unknown ViewModel class")
+        }
+    }
+
+    fun refresh() {
+        loadData()
+    }
+
+    class Factory(
+        private val repository: LokiRepository
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return HomeViewModel(repository) as T
         }
     }
 }
