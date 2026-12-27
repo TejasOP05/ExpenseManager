@@ -3,7 +3,7 @@
 > **Fast, 100% on-device, private personal finance manager and bank statement extractor for Android.**
 
 <p align="center">
-  <a href="https://github.com/TejasOP05/ExpenseManager/releases/latest/download/app-debug.apk">
+  <a href="https://github.com/TejasOP05/ExpenseManager/releases/latest/download/Loki-Finance-v1.0.0.apk">
     <img src="https://img.shields.io/badge/Download%20APK-Direct%20Install-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" />
   </a>
 </p>
